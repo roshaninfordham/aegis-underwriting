@@ -120,19 +120,14 @@ async def setup_scenario(scenario_id: str, fresh: bool = False) -> dict:
         for c_summary in list_cases():
             full = load_case(c_summary["id"]) or {}
             if full.get("demo_scenario") == scenario_id and len(full.get("documents", [])) >= len(scenario["docs"]):
-                # Has all docs already parsed — reuse, but wipe agent results so the user
-                # sees the pipeline animate fresh.
                 full["agent_results"] = {}
                 full["enrichments"] = {}
                 full["supervisor"] = None
                 full["discrepancies"] = []
                 full["activity"] = []
                 full["next_steps"] = []
-                from .checklist import evaluate as evaluate_checklist
-                from .checklist import next_steps as compute_next_steps
                 full["checklist"] = evaluate_checklist(full["documents"], full.get("profile"))
                 full["next_steps"] = compute_next_steps(full, full["checklist"], None)
-                from .case import save_case
                 save_case(full)
                 return full
 
