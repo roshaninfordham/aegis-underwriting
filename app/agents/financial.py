@@ -193,7 +193,7 @@ def _risk_flags(metrics: dict, ratios: dict) -> list[dict]:
     return flags
 
 
-async def analyze_financial(case: dict) -> dict[str, Any]:
+async def analyze_financial(case: dict, stream_mode: bool = False) -> dict[str, Any]:
     docs = case.get("documents", [])
     profile = case.get("profile")
     company = case.get("borrower", "(unnamed)")
@@ -252,7 +252,7 @@ async def analyze_financial(case: dict) -> dict[str, Any]:
     narrative = heuristic_narrative
     llm_used = False
     guardrail_result = None
-    if HAS_NVIDIA and (commercial_metrics or consumer_metrics or loan_terms):
+    if (not stream_mode) and HAS_NVIDIA and (commercial_metrics or consumer_metrics or loan_terms):
         fin_partial = {
             "commercial_metrics": commercial_metrics,
             "consumer_metrics": consumer_metrics,

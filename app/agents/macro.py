@@ -89,7 +89,7 @@ def _detect_concentration(documents: list[dict]) -> list[dict]:
     return out[:6]
 
 
-async def analyze_macro(case: dict) -> dict[str, Any]:
+async def analyze_macro(case: dict, stream_mode: bool = False) -> dict[str, Any]:
     docs = case.get("documents", [])
     company = case.get("borrower", "(unnamed)")
     industry, ind_cite = _detect_industry(docs)
@@ -104,7 +104,7 @@ async def analyze_macro(case: dict) -> dict[str, Any]:
     llm_used = False
     guardrail_result = None
     macro_partial = {"industry": industry, "concentration": concentration, "outlook": outlook}
-    if HAS_NVIDIA:
+    if (not stream_mode) and HAS_NVIDIA:
         try:
             llm_out = await llm_complete(
                 system=MACRO_SYSTEM,

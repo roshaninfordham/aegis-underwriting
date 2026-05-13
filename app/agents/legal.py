@@ -61,7 +61,7 @@ def _scan_risks(documents: list[dict]) -> list[dict]:
     return out[:15]
 
 
-async def analyze_legal(case: dict) -> dict[str, Any]:
+async def analyze_legal(case: dict, stream_mode: bool = False) -> dict[str, Any]:
     docs = case.get("documents", [])
     covenants = _scan_covenants(docs)
     risks = _scan_risks(docs)
@@ -87,7 +87,7 @@ async def analyze_legal(case: dict) -> dict[str, Any]:
         "covenants": covenants, "risk_mentions": risks,
         "categories": sorted(categories), "severity": severity,
     }
-    if HAS_NVIDIA and (covenants or risks):
+    if (not stream_mode) and HAS_NVIDIA and (covenants or risks):
         try:
             llm_out = await llm_complete(
                 system=LEGAL_SYSTEM,

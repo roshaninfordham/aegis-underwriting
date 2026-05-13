@@ -40,7 +40,7 @@ from .structured_extract import detect_discrepancies
 # Pacing
 PACE_SHORT = 0.18
 PACE_MEDIUM = 0.4
-SCAN_PACE = 0.07  # seconds per line during the visible scan
+SCAN_PACE = 0.18  # seconds per emitted line during the visible scan
 
 
 def _ev(kind: str, payload: dict) -> str:
@@ -88,28 +88,63 @@ INTERESTING_RE = re.compile(
 
 
 async def scan_documents_emit(docs: list[dict], queue: asyncio.Queue):
-    """Yield read_line events for each interesting line in each doc.
-    Paced so the UI animates a visible scanning cursor.
+    """Emit scan_line events ONLY for interesting lines (cap ~30 per doc).
+    Skips noise — the cursor moves between findings, with a bubble at each stop.
     """
+    AGENTS = ["financial", "legal", "macro"]
+    agent_idx = 0
     for d in docs:
         md = d.get("markdown") or ""
         lines = md.splitlines()
+        emitted = 0
+        MAX_PER_DOC = 24
         for i, line in enumerate(lines):
+            if emitted >= MAX_PER_DOC:
+                break
             stripped = line.strip()
-            if not stripped:
+            if not stripped or len(stripped) < 8:
                 continue
-            is_interesting = bool(INTERESTING_RE.search(stripped))
-            await queue.put(_ev("scan_line", {
+            if not INTERESTING_RE.search(stripped):
+                continue
+            agent = AGENTS[agent_idx % len(AGENTS)]
+            agent_idx += 1
+            event_payload = {
                 "doc_id": d["id"],
                 "filename": d["filename"],
                 "line_idx": i,
-                "kind": "found" if is_interesting else "scan",
-            }))
-            if is_interesting:
-                # Slow down on interesting lines so the user can read them
-                await asyncio.sleep(SCAN_PACE * 3)
-            else:
-                await asyncio.sleep(SCAN_PACE)
+                "line_text": stripped[:140],
+                "kind": "found",
+                "agent": agent,
+                "reasoning": _generate_reasoning(stripped, agent),
+            }
+            await queue.put(_ev("scan_line", event_payload))
+            emitted += 1
+            await asyncio.sleep(SCAN_PACE)
+
+
+def _generate_reasoning(line: str, agent: str) -> str:
+    """Create a short, deterministic reasoning string for the bubble overlay."""
+    low = line.lower()
+    if agent == "financial":
+        if "gross pay" in low: return "Logging gross pay → derive annual income"
+        if "ytd" in low: return "YTD income — cross-check against W-2"
+        if "revenue" in low: return "Capturing top-line revenue"
+        if "ebitda" in low: return "EBITDA → DSCR denominator"
+        if "interest" in low: return "Interest expense → DSCR ratio"
+        if "debt" in low: return "Total debt → leverage ratio"
+        return "Extracting financial figure"
+    if agent == "legal":
+        if "covenant" in low: return "Covenant clause — testing threshold"
+        if "going concern" in low: return "⚠ Going-concern language detected"
+        if "litigation" in low or "lawsuit" in low: return "⚠ Material litigation flagged"
+        if "garnish" in low or "levy" in low: return "⚠ Court-ordered withholding!"
+        if "chapter 11" in low or "bankruptcy" in low: return "⚠ Bankruptcy reference"
+        return "Scanning legal language"
+    # macro
+    if "%" in line: return "Concentration percentage — flagging counterparty risk"
+    if "industry" in low or "sector" in low: return "Industry classification"
+    if "supplier" in low: return "Supplier ecosystem mapping"
+    return "Macro signal"
 
 
 async def _stream_into_queue(agent_name: str, system: str, user: str,
@@ -174,7 +209,7 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
     yield _ev("agent_done", {"agent": "parse"})
     await asyncio.sleep(PACE_SHORT)
 
-    # ---------- STAGE 2: heuristic extraction ----------
+    # ---------- STAGE 2: heuristic extraction (FAST, no network) ----------
     yield _ev("agent_start", {"agent": "financial", "label": "Financial Agent",
                                "message": "Extracting revenue, EBITDA, income, ratios…"})
     yield _ev("agent_start", {"agent": "legal", "label": "Legal & Risk Agent",
@@ -183,11 +218,11 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
                                "message": "Detecting industry & concentration…"})
     await asyncio.sleep(PACE_SHORT)
 
-    fin, legal, macro, enrichments = await asyncio.gather(
-        analyze_financial(case),
-        analyze_legal(case),
-        analyze_macro(case),
-        enrich_all(case["borrower"], case.get("profile")),
+    # Local heuristics only — no network, no LLM. Fast.
+    fin, legal, macro = await asyncio.gather(
+        analyze_financial(case, stream_mode=True),
+        analyze_legal(case, stream_mode=True),
+        analyze_macro(case, stream_mode=True),
     )
 
     yield _ev("agent_thinking", {
@@ -205,7 +240,7 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
         "message": f"Industry: <b>{macro['industry']}</b> · concentration: <b>{len(macro['concentration'])}</b>",
     })
 
-    # ---------- STAGE 3: PARALLEL — scan + LLM narratives + browser ----------
+    # ---------- STAGE 3: PARALLEL — scan + enrichment + LLM narratives + browser ----------
     queue: asyncio.Queue = asyncio.Queue()
     SENTINEL = object()
 
@@ -223,6 +258,11 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
             await queue.put(("browse", "event", ev, None))
         await queue.put(("browse", "done", None, None))
 
+    enrichments_holder = {}
+    async def enrich_in_parallel():
+        enrichments_holder["data"] = await enrich_all(case["borrower"], case.get("profile"))
+        await queue.put(("enrich", "done", enrichments_holder["data"], None))
+
     fin_partial = {k: fin.get(k) for k in
                    ("commercial_metrics", "consumer_metrics", "loan_terms", "ratios", "risk_flags")}
     legal_partial = {k: legal.get(k) for k in
@@ -232,6 +272,7 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
 
     tasks = [
         asyncio.create_task(scan_task()),
+        asyncio.create_task(enrich_in_parallel()),
         asyncio.create_task(llm_task("financial", FINANCIAL_SYSTEM,
                                        financial_user(case["borrower"], fin_partial),
                                        facts_text_for_guardrail(fin_partial, {}, {}))),
@@ -275,7 +316,10 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
                 })
             elif kind in ("financial", "legal", "macro") and phase == "error":
                 yield _ev("agent_error", {"agent": kind, "error": payload})
+            elif kind == "enrich" and phase == "done":
+                yield _ev("enrichment", {"sources": list(payload.keys()), "data": payload})
     await watch
+    enrichments = enrichments_holder.get("data", {})
 
     # Emit agent_done for each
     yield _ev("agent_done", {"agent": "financial",
@@ -308,7 +352,7 @@ async def stream_case(case: dict) -> AsyncIterator[str]:
     if not case.get("profile"):
         case["profile"] = checklist["profile"]
     yield _ev("checklist", checklist)
-    yield _ev("enrichment", {"sources": list(enrichments.keys()), "data": enrichments})
+    # Enrichment was already emitted during the parallel stage
 
     graph = PropertyGraph()
     ingest_entities(graph, case["borrower"], macro, legal, fin)

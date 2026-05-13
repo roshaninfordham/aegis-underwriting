@@ -439,46 +439,63 @@ function renderTextDocument(doc) {
 async function renderPdfDocument(doc) {
   const vp = $("#doc-viewport");
   if (docState.pdfRendered[doc.id]) { vp.innerHTML = docState.pdfRendered[doc.id]; return; }
-  vp.innerHTML = `<div class="pdf-loading">Loading PDF…</div>`;
+  vp.innerHTML = `<div class="pdf-loading"><div class="bc-loading-bar"></div><div style="margin-top:14px">Loading PDF…</div></div>`;
+
+  // Wait up to 4s for PDF.js to be ready
+  for (let i = 0; i < 40 && !window.pdfjsLib; i++) await new Promise(r => setTimeout(r, 100));
   if (!window.pdfjsLib) {
-    await new Promise((r) => setTimeout(r, 800));
-    if (!window.pdfjsLib) {
-      vp.innerHTML = `<div class="pdf-loading">PDF.js unavailable — using text view</div>`;
-      setTimeout(() => renderTextDocument(doc), 500);
-      return;
-    }
+    vp.innerHTML = `<div class="pdf-loading">PDF.js failed to load · falling back to text view</div>`;
+    setTimeout(() => { setViewerMode("text"); renderTextDocument(doc); }, 400);
+    return;
   }
+
   try {
     const url = `/api/case/${state.case.id}/document/${doc.id}/file`;
-    const pdf = await window.pdfjsLib.getDocument({ url }).promise;
+    const loadingTask = window.pdfjsLib.getDocument({ url, disableAutoFetch: false, disableStream: false });
+    const pdf = await loadingTask.promise;
     const wrap = document.createElement("div");
     wrap.className = "pdf-pages";
     vp.innerHTML = "";
     vp.appendChild(wrap);
+
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const maxPages = Math.min(pdf.numPages, 12);
+
     for (let i = 1; i <= maxPages; i++) {
       const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale: 1.3 });
+      const desiredScale = 1.4;
+      const viewport = page.getViewport({ scale: desiredScale });
       const pageWrap = document.createElement("div");
       pageWrap.className = "pdf-page-wrap";
       pageWrap.style.width = viewport.width + "px";
       pageWrap.style.height = viewport.height + "px";
       pageWrap.dataset.docId = doc.id;
       pageWrap.dataset.pageNum = i;
+
       const canvas = document.createElement("canvas");
-      canvas.width = viewport.width; canvas.height = viewport.height;
+      // Set the bitmap size (dpr-scaled) and the CSS size separately
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = viewport.width + "px";
+      canvas.style.height = viewport.height + "px";
       pageWrap.appendChild(canvas);
+
       const textLayer = document.createElement("div");
       textLayer.className = "textLayer";
       textLayer.style.width = viewport.width + "px";
       textLayer.style.height = viewport.height + "px";
       pageWrap.appendChild(textLayer);
       wrap.appendChild(pageWrap);
-      const pageLabel = document.createElement("div");
-      pageLabel.className = "pdf-page-num";
-      pageLabel.textContent = `page ${i} / ${pdf.numPages}`;
-      wrap.appendChild(pageLabel);
-      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+
+      const label = document.createElement("div");
+      label.className = "pdf-page-num";
+      label.textContent = `page ${i} / ${pdf.numPages}`;
+      wrap.appendChild(label);
+
+      const ctx = canvas.getContext("2d");
+      const renderViewport = page.getViewport({ scale: desiredScale * dpr });
+      await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+
       const tc = await page.getTextContent();
       textLayer.innerHTML = "";
       tc.items.forEach((item) => {
@@ -494,17 +511,28 @@ async function renderPdfDocument(doc) {
         textLayer.appendChild(span);
       });
     }
+
     if (pdf.numPages > maxPages) {
       const more = document.createElement("div");
       more.className = "pdf-page-num";
       more.textContent = `… ${pdf.numPages - maxPages} more pages truncated for preview`;
       wrap.appendChild(more);
     }
+
+    // Add a scanning cursor overlay that moves with read events
+    const cursor = document.createElement("div");
+    cursor.id = "scan-cursor";
+    cursor.className = "scan-cursor pdf-cursor";
+    vp.appendChild(cursor);
+
     docState.pdfRendered[doc.id] = vp.innerHTML;
   } catch (e) {
-    console.error("PDF render", e);
-    vp.innerHTML = `<div class="pdf-loading">PDF render failed: ${escapeHtml(e.message)}</div>`;
-    setTimeout(() => renderTextDocument(doc), 500);
+    console.error("PDF render failed:", e);
+    vp.innerHTML = `<div class="pdf-loading">
+      <div style="color: var(--crimson)">PDF render failed: ${escapeHtml(e.message || String(e))}</div>
+      <div style="font-size: 11px; margin-top: 8px">Switching to text view…</div>
+    </div>`;
+    setTimeout(() => { setViewerMode("text"); renderTextDocument(doc); }, 700);
   }
 }
 
@@ -530,44 +558,105 @@ function highlightLine(docId, lineIdx, reasoning, agent) {
 
 function onScanLine(d) {
   if (docState.active !== d.doc_id) setActiveDoc(d.doc_id);
-  if (docState.mode === "pdf" && d.kind === "found") {
+
+  if (docState.mode === "pdf") {
     const pages = document.querySelectorAll(`.pdf-page-wrap[data-doc-id="${d.doc_id}"]`);
     const txt = (d.line_text || "").trim().toLowerCase();
-    if (!txt) return;
-    for (const page of pages) {
-      const spans = page.querySelectorAll(".textLayer span");
-      for (const s of spans) {
-        const t = s.dataset.text;
-        if (t && (txt.includes(t) || (t.length > 4 && txt.includes(t.slice(0, 20))))) {
-          s.classList.add("found-token");
-          docState.lineReadCount++;
-          $("#read-counter").textContent = `${docState.lineReadCount} key tokens found`;
-          s.scrollIntoView({ block: "center", behavior: "smooth" });
-          return;
+    let targetEl = null;
+    if (txt && d.kind === "found") {
+      for (const page of pages) {
+        const spans = page.querySelectorAll(".textLayer span");
+        for (const s of spans) {
+          const t = s.dataset.text || "";
+          if (t && t.length > 2 && (txt.includes(t) || (t.length > 5 && txt.includes(t.slice(0, 15))))) {
+            s.classList.add("found-token");
+            targetEl = s;
+            break;
+          }
+        }
+        if (targetEl) break;
+      }
+    }
+    if (!targetEl && pages.length) {
+      // No precise match — just move cursor down each page progressively
+      const which = Math.min(pages.length - 1, Math.floor((d.line_idx || 0) / 30));
+      targetEl = pages[which];
+    }
+    if (targetEl) {
+      moveScanCursor(targetEl);
+      if (d.kind === "found") {
+        docState.lineReadCount++;
+        $("#read-counter").textContent = `${docState.lineReadCount} key tokens found`;
+        if (d.reasoning || d.line_text) {
+          spawnFloatingBubble(targetEl, d.reasoning || d.line_text, d.agent || "agent");
         }
       }
     }
     return;
   }
+
+  // TEXT MODE
   const el = document.querySelector(`.doc-line[data-doc="${d.doc_id}"][data-line="${d.line_idx}"]`);
   if (!el) return;
   if (d.kind === "found") {
     el.classList.add("found");
     docState.lineReadCount++;
     $("#read-counter").textContent = `${docState.lineReadCount} key lines found`;
+    if (d.reasoning || d.line_text) {
+      spawnFloatingBubble(el, d.reasoning || d.line_text, d.agent || "agent");
+    }
   } else {
     el.classList.add("scan");
   }
-  const cursor = $("#scan-cursor");
-  if (cursor) {
-    cursor.classList.add("visible");
-    cursor.style.top = (el.offsetTop + el.offsetHeight - 1) + "px";
-  }
+  moveScanCursor(el);
+}
+
+function moveScanCursor(targetEl) {
+  let cursor = document.getElementById("scan-cursor");
   const vp = $("#doc-viewport");
-  const elTop = el.offsetTop;
-  if (elTop + el.offsetHeight > vp.scrollTop + vp.clientHeight - 60 || elTop < vp.scrollTop + 60) {
-    vp.scrollTo({ top: elTop - vp.clientHeight / 2, behavior: "smooth" });
+  if (!cursor) {
+    cursor = document.createElement("div");
+    cursor.id = "scan-cursor";
+    cursor.className = "scan-cursor";
+    vp.appendChild(cursor);
   }
+  cursor.classList.add("visible");
+  const targetRect = targetEl.getBoundingClientRect();
+  const vpRect = vp.getBoundingClientRect();
+  const top = targetRect.top - vpRect.top + vp.scrollTop;
+  const left = targetRect.left - vpRect.left + vp.scrollLeft - 8;
+  const width = Math.max(180, targetRect.width + 16);
+  cursor.style.top = top + "px";
+  cursor.style.left = left + "px";
+  cursor.style.width = width + "px";
+  cursor.style.height = targetRect.height + "px";
+  // Auto-scroll to keep cursor in view
+  if (top + targetRect.height > vp.scrollTop + vp.clientHeight - 80 ||
+      top < vp.scrollTop + 80) {
+    vp.scrollTo({ top: top - vp.clientHeight / 2, behavior: "smooth" });
+  }
+}
+
+function spawnFloatingBubble(anchorEl, text, agent) {
+  const vp = $("#doc-viewport");
+  const anchorRect = anchorEl.getBoundingClientRect();
+  const vpRect = vp.getBoundingClientRect();
+  const top = anchorRect.top - vpRect.top + vp.scrollTop;
+  const left = Math.min(
+    anchorRect.right - vpRect.left + vp.scrollLeft + 12,
+    vp.scrollWidth - 280
+  );
+  const b = document.createElement("div");
+  b.className = `float-bubble agent-${agent}`;
+  b.innerHTML = `<div class="fb-agent">${(agent || "?").toUpperCase()}</div>${escapeHtml((text || "").slice(0, 120))}`;
+  b.style.top = top + "px";
+  b.style.left = left + "px";
+  vp.appendChild(b);
+  setTimeout(() => b.classList.add("fade"), 4200);
+  setTimeout(() => b.remove(), 5000);
+  // Cap simultaneous bubbles
+  const all = vp.querySelectorAll(".float-bubble");
+  while (all.length > 4) all[0].remove();
 }
 
 // ---------- BROWSER PANE (right) ----------
