@@ -1,0 +1,38 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets — NEVER commit real keys
+.env
+.env.local
+
+# User data — contains borrower PII
+uploads/*
+!uploads/.gitkeep
+data/cases/
+data/alerts.json
+data/graph.json
+data/reports/
+
+# Screenshots from local demos
+*.png
+!docs/*.png
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Build / dist
+dist/
+build/
+*.egg-info/
+
+# Logs
+*.log

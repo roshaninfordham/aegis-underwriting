@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Aegis · Capital Risk Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..900,0..100&family=Geist:wght@300..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css" />
+<!-- PDF.js for real PDF rendering with text-layer highlighting -->
+<script type="module">
+  import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs";
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
+  window.pdfjsLib = pdfjsLib;
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/web/pdf_viewer.css">
+
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 40 40" fill="none">
+      <path d="M20 4 L34 12 V28 L20 36 L6 28 V12 Z" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M20 12 L28 16 V24 L20 28 L12 24 V16 Z" fill="currentColor" fill-opacity="0.15"/>
+      <circle cx="20" cy="20" r="2.5" fill="currentColor"/>
+    </svg>
+    <div class="brand-text">
+      <div class="brand-name">AEGIS</div>
+      <div class="brand-tag">Capital Risk Intelligence</div>
+    </div>
+  </div>
+  <nav class="nav-pills">
+    <span class="pill" data-pill="parser">LlamaParse</span>
+    <span class="pill" data-pill="llm">LLM</span>
+    <span class="pill" data-pill="workflow">Workflow</span>
+    <span class="pill" data-pill="alerts">— alerts</span>
+  </nav>
+  <button class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
+    <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+</header>
+
+<main>
+
+  <!-- HERO (visible only when no active case) -->
+  <section class="hero" id="hero">
+    <div class="hero-text">
+      <p class="hero-eyebrow"><span class="dot"></span> The autonomous underwriting network</p>
+      <h1 class="hero-title">
+        <span class="line">Underwrite</span>
+        <span class="line"><em>in minutes,</em></span>
+        <span class="line">not weeks.</span>
+      </h1>
+      <p class="hero-lede">
+        Five specialist AI agents read every document, fetch public data, cross-check
+        against a borrower-ecosystem graph, and produce an auditable credit memo —
+        every claim traced back to source. <strong>No hallucinations.</strong>
+      </p>
+      <div class="hero-stats">
+        <div><span class="kpi">100%</span><span class="kpi-l">cited findings</span></div>
+        <div class="vrule"></div>
+        <div><span class="kpi">$3T</span><span class="kpi-l">addressable market</span></div>
+        <div class="vrule"></div>
+        <div><span class="kpi">5</span><span class="kpi-l">specialist agents</span></div>
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <div class="demo-shelf" id="demo-shelf">
+        <div class="card-label">RUN A LIVE DEMO · ONE CLICK</div>
+        <div id="demo-cards" class="demo-cards"></div>
+        <div class="hero-card-foot">
+          <span class="mono">Llama 3.3 70B + 8B guardrail · LlamaParse · LlamaExtract</span>
+          <span class="mono pulse-dot"><span class="pd"></span> live</span>
+        </div>
+      </div>
+
+      <details class="custom-case">
+        <summary class="mono">or open a custom case with your own documents ↓</summary>
+        <form id="case-form" class="hero-card">
+          <div class="card-corner tl"></div><div class="card-corner tr"></div>
+          <div class="card-corner bl"></div><div class="card-corner br"></div>
+          <label class="field">
+            <span>Borrower</span>
+            <input name="borrower" required placeholder="e.g. Acme Industrial Corp" />
+          </label>
+          <label class="field">
+            <span>Borrower type</span>
+            <div class="seg" role="radiogroup">
+              <input type="radio" name="profile" value="commercial" id="p-c" checked /><label for="p-c">Commercial</label>
+              <input type="radio" name="profile" value="consumer" id="p-i" /><label for="p-i">Consumer</label>
+              <input type="radio" name="profile" value="" id="p-a" /><label for="p-a">Auto-detect</label>
+            </div>
+          </label>
+          <button class="primary" type="submit">
+            <span>Open empty case</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <!-- CASE VIEW · 3-PANE UNDERWRITING CONSOLE -->
+  <section class="case-view hidden" id="case-view">
+
+    <header class="case-header">
+      <div class="case-id">
+        <div class="case-label">ACTIVE CASE</div>
+        <h2 id="case-borrower">—</h2>
+        <div class="case-meta">
+          <span id="case-profile">—</span>
+          <span class="dot-sep">·</span>
+          <span id="case-id-mono" class="mono">—</span>
+          <span class="dot-sep">·</span>
+          <button class="link-btn" id="close-case">Close case</button>
+        </div>
+      </div>
+      <div class="case-verdict" id="case-verdict">
+        <div class="vp-empty">Awaiting analysis</div>
+      </div>
+    </header>
+
+    <!-- THE CONSOLE -->
+    <div class="console" id="console">
+      <!-- LEFT pane: agent constellation + case summary -->
+      <aside class="pane pane-left" id="pane-left">
+        <div class="pane-head">
+          <div>
+            <h3>Agents</h3>
+            <p class="muted">five specialists · live status</p>
+          </div>
+          <button class="pane-toggle" data-toggle="left" title="Collapse">‹</button>
+        </div>
+        <div class="agent-grid" id="agent-grid">
+          <div class="agent-tile" data-agent-tile="parse">
+            <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>
+            <div class="info"><div class="name">Parser</div><div class="state">idle</div></div>
+          </div>
+          <div class="agent-tile" data-agent-tile="financial">
+            <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg></div>
+            <div class="info"><div class="name">Financial</div><div class="state">idle</div></div>
+          </div>
+          <div class="agent-tile" data-agent-tile="legal">
+            <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l9 4-9 4-9-4 9-4z"/><path d="M3 7v6c0 4 4 7 9 7s9-3 9-7V7"/></svg></div>
+            <div class="info"><div class="name">Legal &amp; Risk</div><div class="state">idle</div></div>
+          </div>
+          <div class="agent-tile" data-agent-tile="macro">
+            <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+            <div class="info"><div class="name">Macro</div><div class="state">idle</div></div>
+          </div>
+          <div class="agent-tile prime" data-agent-tile="supervisor">
+            <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></div>
+            <div class="info"><div class="name">Supervisor</div><div class="state">idle</div></div>
+          </div>
+        </div>
+
+        <div class="pane-section">
+          <h4>Required Documents</h4>
+          <div class="cbar"><div class="cbar-fill" id="cbar-fill" style="width:0%"></div></div>
+          <span id="cbar-text" class="mono">0% · 0/0</span>
+          <ul class="checklist mini" id="checklist"></ul>
+        </div>
+
+        <div class="pane-section">
+          <h4>Next Steps</h4>
+          <ul class="next-steps mini" id="next-steps"></ul>
+        </div>
+
+        <div class="pane-section">
+          <h4>Cross-Doc Discrepancies</h4>
+          <div id="discrepancies" class="discrep-list compact"></div>
+        </div>
+      </aside>
+
+      <div class="splitter" data-split="left"></div>
+
+      <!-- CENTER pane: document viewer with tabs -->
+      <main class="pane pane-center" id="pane-center">
+        <div class="pane-head">
+          <div class="doc-tabs" id="doc-tabs"></div>
+          <div class="viewer-controls">
+            <button class="viewer-mode" data-mode="pdf" title="Show original PDF">PDF</button>
+            <button class="viewer-mode active" data-mode="text" title="Show parsed text">TEXT</button>
+            <span class="mono read-counter" id="read-counter">scanning…</span>
+          </div>
+        </div>
+        <div class="doc-viewport" id="doc-viewport">
+          <div class="doc-empty muted">Document content will render here as the Parser indexes each page…</div>
+        </div>
+        <div class="reasoning-rail" id="reasoning-rail"></div>
+      </main>
+
+      <div class="splitter" data-split="right"></div>
+
+      <!-- RIGHT pane: browser-navigation pane -->
+      <aside class="pane pane-right" id="pane-right">
+        <div class="pane-head">
+          <button class="pane-toggle" data-toggle="right" title="Collapse">›</button>
+          <div>
+            <h3>Live Verification</h3>
+            <p class="muted">agent navigating public sources</p>
+          </div>
+        </div>
+        <div class="browser" id="browser">
+          <div class="bc-chrome">
+            <div class="bc-dots"><span></span><span></span><span></span></div>
+            <div class="bc-url" id="bc-url">about:blank</div>
+            <div class="bc-badge" id="bc-badge"></div>
+          </div>
+          <div class="bc-tabs" id="bc-tabs"></div>
+          <div class="bc-body" id="bc-body">
+            <div class="bc-empty muted">When the pipeline starts, the agent will visibly browse SEC EDGAR, OFAC, FRED, Wikipedia, and verify employers/companies here.</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM chat row -->
+    <div class="chat-row">
+      <div class="chat-stream" id="chat-stream">
+        <div class="muted" style="font-size:12px;padding:8px 12px">Ask anything — e.g. <em>"Should I approve a $50,000 personal loan?"</em></div>
+      </div>
+      <form class="chat-input" id="chat-form">
+        <input id="chat-q" placeholder="Should I lend $50,000 at 7.2% for 60 months?" />
+        <button type="submit">Ask Aegis ↵</button>
+      </form>
+    </div>
+
+    <details class="legacy-fallback">
+      <summary class="mono">show legacy detail panels ↓</summary>
+
+    <div class="case-grid">
+
+      <!-- Required Documents -->
+      <article class="card checklist-card">
+        <header class="card-head">
+          <h3>Required Documents</h3>
+          <p>What the underwriter still needs.</p>
+        </header>
+        <div class="completeness-bar">
+          <div class="cbar"><div class="cbar-fill" id="cbar-fill" style="width:0%"></div></div>
+          <span id="cbar-text" class="mono">0% complete</span>
+        </div>
+        <ul class="checklist" id="checklist"></ul>
+      </article>
+
+      <!-- Uploaded Documents -->
+      <article class="card docs-card">
+        <header class="card-head">
+          <h3>Case Dossier</h3>
+          <p>Drag in any borrower document. We classify and parse instantly.</p>
+        </header>
+        <div class="drop-zone-large" id="case-drop">
+          <input type="file" id="case-file" multiple />
+          <div class="drop-inner">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <div class="drop-primary">Drop files or click to browse</div>
+            <div class="drop-sub">PDF · DOCX · XLSX · 10-K · loan agreement · tax return · pay stub · bank statement</div>
+          </div>
+        </div>
+        <div id="docs-list" class="docs-list"></div>
+      </article>
+
+      <!-- Action Buttons -->
+      <article class="card action-card">
+        <button class="primary big" id="run-btn" disabled>
+          <span>Run autonomous diligence</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <p class="action-help" id="action-help">Add at least one document to enable analysis.</p>
+      </article>
+
+      <!-- Agent Constellation -->
+      <article class="card constellation-card">
+        <header class="card-head">
+          <h3>Agent Constellation</h3>
+          <p id="constellation-help">Five specialists, one verdict. Each one only paraphrases facts already cited from your documents.</p>
+        </header>
+        <div class="constellation-wrap">
+          <div class="agent-thinking-bar" id="agent-thinking-bar"></div>
+          <svg id="constellation" viewBox="0 0 1100 260" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="var(--accent)" stop-opacity="0"/>
+                <stop offset="50%" stop-color="var(--accent)" stop-opacity="1"/>
+                <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+
+            <path id="path-1" d="M 130 130 C 250 60, 280 60, 380 130" class="link"/>
+            <path id="path-2" d="M 380 130 C 480 200, 520 200, 620 130" class="link"/>
+            <path id="path-3" d="M 380 130 C 470 60, 540 60, 620 130" class="link"/>
+            <path id="path-4" d="M 380 130 C 480 130, 520 130, 620 130" class="link"/>
+            <path id="path-5" d="M 620 130 C 740 60, 820 60, 940 130" class="link"/>
+
+            <g class="agent" data-agent="parse" transform="translate(130,130)">
+              <circle r="48" class="halo"/>
+              <circle r="38" class="core"/>
+              <g transform="translate(-12,-12)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+              </g>
+              <text y="78" class="agent-label">Parser</text>
+              <text y="94" class="agent-sub">LlamaParse</text>
+            </g>
+
+            <g class="agent" data-agent="financial" transform="translate(380,40)">
+              <circle r="40" class="halo"/>
+              <circle r="32" class="core"/>
+              <g transform="translate(-12,-12)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+              </g>
+              <text y="60" class="agent-label">Financial</text>
+            </g>
+
+            <g class="agent" data-agent="legal" transform="translate(380,220)">
+              <circle r="40" class="halo"/>
+              <circle r="32" class="core"/>
+              <g transform="translate(-12,-12)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l9 4-9 4-9-4 9-4z"/><path d="M3 7v6c0 4 4 7 9 7s9-3 9-7V7"/></svg>
+              </g>
+              <text y="64" class="agent-label">Legal &amp; Risk</text>
+            </g>
+
+            <g class="agent" data-agent="macro" transform="translate(380,130)">
+              <circle r="40" class="halo"/>
+              <circle r="32" class="core"/>
+              <g transform="translate(-12,-12)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+              </g>
+              <text y="62" class="agent-label">Macro</text>
+            </g>
+
+            <g class="agent prime" data-agent="supervisor" transform="translate(620,130)">
+              <circle r="54" class="halo"/>
+              <circle r="44" class="core"/>
+              <g transform="translate(-14,-14)">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>
+              </g>
+              <text y="80" class="agent-label">Supervisor</text>
+              <text y="96" class="agent-sub">synthesizes</text>
+            </g>
+
+            <g class="agent" data-agent="memo" transform="translate(940,130)">
+              <circle r="44" class="halo"/>
+              <circle r="36" class="core"/>
+              <g transform="translate(-12,-12)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>
+              </g>
+              <text y="74" class="agent-label">Credit Memo</text>
+            </g>
+          </svg>
+        </div>
+        <div class="agent-status-bar" id="agent-status-bar">
+          <span class="status-msg muted">Waiting to start…</span>
+        </div>
+      </article>
+
+      <!-- Live Agent Activity Feed -->
+      <article class="card activity-card">
+        <header class="card-head">
+          <h3>Live Agent Reasoning</h3>
+          <p>Every step. Every fact has a citation.</p>
+        </header>
+        <div id="activity" class="activity-feed"></div>
+      </article>
+
+      <!-- Next Steps -->
+      <article class="card next-steps-card">
+        <header class="card-head">
+          <h3>Next Steps</h3>
+          <p>Decisive actions ranked by impact.</p>
+        </header>
+        <ul id="next-steps" class="next-steps"></ul>
+      </article>
+
+      <!-- Public Data Enrichment -->
+      <article class="card enrichment-card">
+        <header class="card-head">
+          <h3>Public Data Enrichment</h3>
+          <p>Soft-touch checks · no hard inquiries.</p>
+        </header>
+        <div id="enrichment" class="enrichment"></div>
+      </article>
+
+      <!-- Cross-doc Discrepancies -->
+      <article class="card discrep-card" id="discrep-card">
+        <header class="card-head">
+          <h3>Cross-Document Discrepancies</h3>
+          <p>Name mismatches, court orders, hidden obligations — the things human underwriters miss.</p>
+        </header>
+        <div id="discrepancies" class="discrep-list"></div>
+      </article>
+
+      <!-- Memo + Agent Cards -->
+      <article class="card memo-card" id="memo-card">
+        <header class="card-head">
+          <h3>Credit Memo</h3>
+          <p>Synthesized recommendation, with cited evidence per agent.</p>
+        </header>
+        <div id="memo-body"><div class="empty"><p>Memo appears here once the agents complete.</p></div></div>
+      </article>
+
+    </div>
+    </details>
+  </section>
+
+  <!-- DASHBOARD (always at bottom) -->
+  <section class="dashboard">
+    <article class="card alerts">
+      <header class="card-head">
+        <h3>Live Risk Stream</h3>
+        <p>Continuous post-loan monitoring of SEC + news + ERP signals.</p>
+      </header>
+      <div id="alerts" class="alert-list"></div>
+      <button class="ghost" id="tickbtn">Simulate market event</button>
+    </article>
+
+    <article class="card past">
+      <header class="card-head">
+        <h3>Case Archive</h3>
+        <p>Click any to recall.</p>
+      </header>
+      <div id="reports" class="report-list"></div>
+    </article>
+
+    <article class="card graph">
+      <header class="card-head">
+        <h3>Property Graph</h3>
+        <p>Borrower ↔ customers ↔ covenants ↔ suppliers.</p>
+      </header>
+      <svg id="graph-svg" viewBox="0 0 500 280"></svg>
+    </article>
+  </section>
+
+  <footer>
+    <span class="mono">aegis.v2 · open-source · llamaindex + llamaparse + fastapi · cited evidence only</span>
+    <span class="mono">© 2026 · MIT</span>
+  </footer>
+</main>
+
+<!-- Citation modal -->
+<div class="cite-modal hidden" id="cite-modal">
+  <div class="cite-backdrop"></div>
+  <div class="cite-panel">
+    <header>
+      <span class="mono">SOURCE CITATION</span>
+      <button id="cite-close">×</button>
+    </header>
+    <div id="cite-body"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

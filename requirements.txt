@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+llama-index-core
+llama-cloud-services
+llama-index-llms-openai
+pydantic
+httpx
+jinja2
+aiofiles

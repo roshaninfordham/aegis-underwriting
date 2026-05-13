@@ -1,0 +1,40 @@
+# Render.com blueprint — deploys Aegis as a free Web Service.
+# Push this file with the repo, then go to render.com → "New Blueprint" → connect repo.
+#
+# Free tier limits:
+#   - 512 MB RAM, 0.1 CPU
+#   - Spins down after 15 min idle (cold start ~30s)
+#   - 750 hours/month free
+#
+# For zero-downtime demos, upgrade to $7/mo "Starter" plan (always warm).
+
+services:
+  - type: web
+    name: aegis-underwriting
+    env: docker
+    plan: free
+    region: oregon                  # closest to NVIDIA NIM endpoints (us-west-2)
+    branch: main
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: LLAMA_CLOUD_API_KEY
+        sync: false                 # set in Render dashboard, never in code
+      - key: NVIDIA_LLM_API_KEY
+        sync: false
+      - key: NVIDIA_LLM_MODEL
+        value: meta/llama-3.3-70b-instruct
+      - key: NVIDIA_EMBED_API_KEY
+        sync: false
+      - key: NVIDIA_EMBED_MODEL
+        value: nvidia/nv-embedqa-e5-v5
+      - key: NVIDIA_GUARDRAIL_API_KEY
+        sync: false
+      - key: NVIDIA_GUARDRAIL_MODEL
+        value: meta/llama-3.1-8b-instruct
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+    healthCheckPath: /api/status
+    disk:
+      name: aegis-data
+      mountPath: /app/data         # persists case files across deploys
+      sizeGB: 1
