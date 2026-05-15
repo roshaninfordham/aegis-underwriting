@@ -130,6 +130,15 @@
       </div>
     </header>
 
+    <!-- Live activity ticker — visible simultaneous-agent status -->
+    <div class="activity-ticker" id="activity-ticker">
+      <span class="tick parser" data-tick="parse"><span class="pulse"></span> Parser · idle</span>
+      <span class="tick financial" data-tick="financial"><span class="pulse"></span> Financial Agent · idle</span>
+      <span class="tick legal" data-tick="legal"><span class="pulse"></span> Legal &amp; Risk · idle</span>
+      <span class="tick macro" data-tick="macro"><span class="pulse"></span> Macro · idle</span>
+      <span class="tick supervisor" data-tick="supervisor"><span class="pulse"></span> Supervisor · idle</span>
+    </div>
+
     <!-- THE CONSOLE -->
     <div class="console" id="console">
       <!-- LEFT pane: agent constellation + case summary -->

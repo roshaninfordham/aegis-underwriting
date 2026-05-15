@@ -229,14 +229,17 @@ button.primary:disabled { background: var(--bg-input); color: var(--muted); bord
 .console {
   display: grid;
   grid-template-columns: 280px 6px 1fr 6px 360px;
-  height: calc(100vh - 240px);
-  min-height: 600px;
+  height: 78vh;
+  min-height: 640px;
+  max-height: 1100px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
   margin-bottom: 16px;
 }
+html, body { overflow-y: auto !important; height: auto !important; }
+main { overflow: visible; }
 .pane { display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 .pane-left { background: var(--bg-elev); border-right: 1px solid var(--border); }
 .pane-right { background: var(--bg-elev); border-left: 1px solid var(--border); }
@@ -946,6 +949,37 @@ footer { display: flex; justify-content: space-between; padding: 36px 0 12px; bo
 .cite-snippet em { background: var(--accent-soft); padding: 1px 4px; border-radius: 2px; font-style: normal; }
 .cite-context { margin-top: 12px; font-family: "Fraunces", serif; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
 
+/* Live Activity Ticker — multi-agent simultaneous status across the top */
+.activity-ticker {
+  display: flex; gap: 8px; padding: 10px 14px; margin-bottom: 12px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+  overflow-x: auto; white-space: nowrap; align-items: center;
+}
+.activity-ticker .tick {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px;
+  font-family: "JetBrains Mono", monospace; font-size: 11px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.activity-ticker .tick .pulse {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+}
+.activity-ticker .tick.financial { border-color: var(--accent); }
+.activity-ticker .tick.financial .pulse { background: var(--accent); animation: tickPulse 1.2s ease-in-out infinite; }
+.activity-ticker .tick.legal { border-color: var(--amber); }
+.activity-ticker .tick.legal .pulse { background: var(--amber); animation: tickPulse 1.2s ease-in-out infinite; }
+.activity-ticker .tick.macro { border-color: var(--emerald); }
+.activity-ticker .tick.macro .pulse { background: var(--emerald); animation: tickPulse 1.2s ease-in-out infinite; }
+.activity-ticker .tick.parser .pulse { background: var(--ink-soft); }
+.activity-ticker .tick.supervisor { border-color: var(--accent); }
+.activity-ticker .tick.supervisor .pulse { background: var(--accent); animation: tickPulse 0.8s ease-in-out infinite; }
+.activity-ticker .tick.done .pulse { background: var(--emerald); animation: none; }
+@keyframes tickPulse {
+  0%, 100% { box-shadow: 0 0 0 0 currentColor; opacity: 1; }
+  50%      { box-shadow: 0 0 0 5px transparent; opacity: 0.7; }
+}
+
 /* RESPONSIVE */
 @media (max-width: 1100px) {
   .hero { grid-template-columns: 1fr; gap: 36px; }
@@ -957,4 +991,7 @@ footer { display: flex; justify-content: space-between; padding: 36px 0 12px; bo
   .agents-row { grid-template-columns: 1fr; }
   .console { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; }
   .splitter { display: none; }
+}
+@media (max-width: 1500px) {
+  .console { grid-template-columns: 240px 6px 1fr 6px 320px; }
 }

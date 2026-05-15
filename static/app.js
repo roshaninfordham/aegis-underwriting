@@ -755,6 +755,38 @@ function setAgentTile(name, state) {
   if (stateEl) stateEl.textContent = state || "idle";
 }
 
+function setTicker(agent, message) {
+  const t = document.querySelector(`.tick[data-tick="${agent}"]`);
+  if (!t) return;
+  const label = (t.textContent.split("·")[0] || "").trim();
+  t.classList.remove("done");
+  // Replace text inside the tick after the pulse dot
+  const pulse = t.querySelector(".pulse");
+  t.innerHTML = "";
+  t.appendChild(pulse);
+  t.appendChild(document.createTextNode(` ${label} · ${(message || "active").slice(0, 36)}`));
+}
+function setTickerDone(agent) {
+  const t = document.querySelector(`.tick[data-tick="${agent}"]`);
+  if (!t) return;
+  const label = (t.textContent.split("·")[0] || "").trim();
+  t.classList.add("done");
+  const pulse = t.querySelector(".pulse");
+  t.innerHTML = "";
+  t.appendChild(pulse);
+  t.appendChild(document.createTextNode(` ${label} · ✓ done`));
+}
+function resetTicker() {
+  document.querySelectorAll(".activity-ticker .tick").forEach((t) => {
+    t.classList.remove("done");
+    const label = (t.textContent.split("·")[0] || "").trim();
+    const pulse = t.querySelector(".pulse");
+    t.innerHTML = "";
+    t.appendChild(pulse);
+    t.appendChild(document.createTextNode(` ${label} · idle`));
+  });
+}
+
 // ---------- AGENT NARRATIVE STREAMING (live tokens) ----------
 const agentStream = {};   // agent name → current narrative being streamed
 
@@ -833,6 +865,7 @@ async function runCase() {
   if (!state.case) return;
   clearActivity();
   resetConstellation();
+  resetTicker();
   setStatus("Initializing pipeline…");
   $("#run-btn").disabled = true;
   $("#run-btn").querySelector("span").textContent = "Running…";
@@ -848,6 +881,7 @@ async function runCase() {
     agent_start: (d) => {
       markAgent(d.agent, "active");
       setAgentTile(d.agent, "active");
+      setTicker(d.agent, d.message);
       pushActivity("start", d.agent.toUpperCase(), `${d.label}: ${d.message}`);
       setStatus(`▸ ${d.label} — ${d.message}`);
       showThinking(d.agent, `<b>${d.label}</b> · ${escapeHtml(d.message)}`);
@@ -888,6 +922,7 @@ async function runCase() {
     agent_done: (d) => {
       markAgent(d.agent, "done");
       setAgentTile(d.agent, "done");
+      setTickerDone(d.agent);
       endStream(d.agent, true);
       const s = d.summary || {};
       let line = `${d.agent.toUpperCase()} complete.`;
